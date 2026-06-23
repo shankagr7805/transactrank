@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TransactRank — Live Leaderboard</title>
+  <style>
+    /* ── Design Tokens ── */
+    :root {
+      --bg:        #0d0f14;
+      --surface:   #161b26;
+      --border:    #232a38;
+      --accent:    #4f8ef7;
+      --accent-2:  #a259ff;
+      --gold:      #f5c842;
+      --silver:    #9fa8ba;
+      --bronze:    #cd7f32;
+      --success:   #34d399;
+      --danger:    #f87171;
+      --text:      #e4e8f0;
+      --muted:     #6b7585;
+      --mono:      "JetBrains Mono", "Fira Code", monospace;
+      --sans:      "Inter", system-ui, sans-serif;
+      --radius:    10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { font-size: 15px; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* ── Layout ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      background: rgba(13,15,20,0.92);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .logo-icon {
+      width: 34px; height: 34px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border-radius: 8px;
+      display: grid; place-items: center;
+      font-size: 18px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-left: auto;
+    }
+    .tab {
+      padding: 6px 16px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-family: var(--sans);
+      transition: all 0.15s;
+    }
+    .tab:hover { color: var(--text); border-color: var(--accent); }
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+
+    section { display: none; }
+    section.active { display: block; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card-title {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    /* ── Form ── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.3px;
+    }
+    .form-group input {
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 0.92rem;
+      transition: border-color 0.15s;
+      outline: none;
+    }
+    .form-group input:focus { border-color: var(--accent); }
+    .form-group input::placeholder { color: var(--muted); }
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: 10px 22px;
+      border-radius: 7px;
+      border: none;
+      font-family: var(--sans);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      letter-spacing: 0.2px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #3a77e0; }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-secondary {
+      background: var(--border);
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: #2e374a; }
+    .btn-sm { padding: 6px 14px; font-size: 0.8rem; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Toast ── */
+    #toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 1000;
+    }
+    .toast {
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      max-width: 340px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      animation: slideUp 0.25s ease;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .toast-success { background: #1a3a2e; border: 1px solid var(--success); color: var(--success); }
+    .toast-error   { background: #3a1a1a; border: 1px solid var(--danger);  color: var(--danger);  }
+    .toast-info    { background: #1a253a; border: 1px solid var(--accent);  color: var(--accent);  }
+    @keyframes slideUp {
+      from { opacity:0; transform: translateY(12px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+
+    /* ── Response display ── */
+    .response-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-top: 14px;
+      display: none;
+    }
+    .response-box.visible { display: block; }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge-201 { background: #1a3a2e; color: var(--success); }
+    .badge-200 { background: #1a253a; color: var(--accent);  }
+    .badge-err { background: #3a1a1a; color: var(--danger);  }
+
+    /* ── Ranking Table ── */
+    .rank-table { width: 100%; border-collapse: collapse; }
+    .rank-table th {
+      text-align: left;
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .rank-table td {
+      padding: 11px 12px;
+      font-size: 0.85rem;
+      border-bottom: 1px solid rgba(35,42,56,0.5);
+      vertical-align: middle;
+    }
+    .rank-table tr:last-child td { border-bottom: none; }
+    .rank-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .rank-num {
+      font-family: var(--mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      width: 36px;
+      text-align: center;
+    }
+    .rank-1 { color: var(--gold); }
+    .rank-2 { color: var(--silver); }
+    .rank-3 { color: var(--bronze); }
+
+    .score-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 120px;
+    }
+    .score-bar {
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      flex-shrink: 0;
+    }
+    .score-val {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .username-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    /* ── Summary Section ── */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+      margin-top: 6px;
+    }
+    .stat-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .stat-label {
+      font-size: 0.68rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 1.4rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      color: var(--text);
+    }
+    .stat-value.accent { color: var(--accent); }
+
+    /* ── Loading ── */
+    .spinner {
+      display: inline-block;
+      width: 16px; height: 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+    }
+    .empty-state p { margin-top: 10px; font-size: 0.88rem; }
+
+    /* ── Idempotency toggle ── */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .toggle-row label { font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+    .idem-key-row {
+      display: none;
+      margin-top: 10px;
+    }
+    .idem-key-row.visible { display: block; }
+
+    /* ── Info pill ── */
+    .info-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #1a253a;
+      border: 1px solid rgba(79,142,247,0.3);
+      color: var(--accent);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 20px 0;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      header { padding: 14px 16px; flex-wrap: wrap; }
+      .tabs { margin-left: 0; width: 100%; }
+      .tab { flex: 1; text-align: center; }
+      main { padding: 20px 14px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .rank-table th:nth-child(4),
+      .rank-table td:nth-child(4),
+      .rank-table th:nth-child(5),
+      .rank-table td:nth-child(5) { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <span>TransactRank</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" onclick="switchTab('transact')">Post Transaction</button>
+    <button class="tab" onclick="switchTab('summary')">User Summary</button>
+    <button class="tab" onclick="switchTab('ranking')">Live Ranking</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- ── TRANSACTION TAB ── -->
+  <section id="tab-transact" class="active">
+    <div class="card">
+      <div class="card-title">New Transaction</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="tx-userid">User ID</label>
+          <input id="tx-userid"  type="text" placeholder="e.g. user_42" />
+        </div>
+        <div class="form-group">
+          <label for="tx-username">Username</label>
+          <input id="tx-username" type="text" placeholder="e.g. Alice" />
+        </div>
+        <div class="form-group">
+          <label for="tx-amount">Amount (₹)</label>
+          <input id="tx-amount" type="number" min="0.01" step="0.01" placeholder="e.g. 250.00" />
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="use-idem-key" onchange="toggleIdemKey()" />
+        <label for="use-idem-key">Attach idempotency key (safe to retry)</label>
+      </div>
+      <div class="idem-key-row" id="idem-key-row">
+        <div class="form-group">
+          <label for="tx-idem">Idempotency Key</label>
+          <input id="tx-idem" type="text" placeholder="e.g. order-7821-pay" />
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-primary" id="btn-submit-tx" onclick="submitTransaction()">
+          Submit Transaction
+        </button>
+        <button class="btn btn-secondary" onclick="fillDemo()">Fill Demo Data</button>
+        <button class="btn btn-secondary" onclick="simulateLoad()">Simulate 5 Concurrent</button>
+      </div>
+    </div>
+
+    <div id="tx-status" style="display:none" class="card">
+      <div class="card-title">Response</div>
+      <div id="tx-status-badge"></div>
+      <div class="response-box visible" id="tx-response-box"></div>
+    </div>
+  </section>
+
+  <!-- ── SUMMARY TAB ── -->
+  <section id="tab-summary">
+    <div class="card">
+      <div class="card-title">Lookup User Summary</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div class="form-group" style="flex:1; min-width:200px;">
+          <label for="sum-userid">User ID</label>
+          <input id="sum-userid" type="text" placeholder="Enter user_id" />
+        </div>
+        <div style="padding-top: 22px;">
+          <button class="btn btn-primary" onclick="fetchSummary()">Fetch Summary</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="summary-result" style="display:none;" class="card">
+      <div class="card-title">User Profile</div>
+      <div id="summary-username" style="font-size:1.25rem; font-weight:700; margin-bottom:16px;"></div>
+      <div class="summary-grid" id="summary-grid"></div>
+      <div class="divider"></div>
+      <div class="response-box visible" id="sum-response-box"></div>
+    </div>
+
+    <div id="summary-error" style="display:none;" class="card">
+      <div style="color: var(--danger); font-size:0.88rem;" id="summary-error-msg"></div>
+    </div>
+  </section>
+
+  <!-- ── RANKING TAB ── -->
+  <section id="tab-ranking">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+      <div>
+        <div style="font-size:1.1rem; font-weight:700;">Live Leaderboard</div>
+        <div style="font-size:0.78rem; color:var(--muted); margin-top:2px;">
+          Ranked by total_amount<sup>0.7</sup> × log(tx_count + 1) — balances spend with consistency
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span id="ranking-last-updated" style="font-size:0.72rem; color:var(--muted);"></span>
+        <button class="btn btn-secondary btn-sm" onclick="fetchRanking()">↻ Refresh</button>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 0; overflow:hidden;">
+      <div id="ranking-loading" class="empty-state">
+        <span class="spinner"></span>
+        <p>Loading rankings…</p>
+      </div>
+      <div id="ranking-empty" class="empty-state" style="display:none;">
+        <div style="font-size:2rem;">🏆</div>
+        <p>No users yet. Post a transaction to get started.</p>
+      </div>
+      <table class="rank-table" id="ranking-table" style="display:none;">
+        <thead>
+          <tr>
+            <th style="width:48px;">Rank</th>
+            <th>User</th>
+            <th>Total (₹)</th>
+            <th>Txns</th>
+            <th>Avg (₹)</th>
+            <th>Score</th>
+          </tr>
+        </thead>
+        <tbody id="ranking-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+      <div class="card-title">How Ranking Works</div>
+      <div style="font-size:0.83rem; color:var(--muted); line-height:1.8;">
+        <p>Score = <code style="color:var(--accent);">total_amount<sup>0.7</sup> × log(tx_count + 1)</code></p>
+        <p style="margin-top:10px;">The exponent <strong style="color:var(--text);">0.7</strong> compresses the advantage of single whale transactions — a user with 1 × ₹10,000 scores lower than one with 10 × ₹1,000. The <strong style="color:var(--text);">log</strong> term rewards consistent activity but ensures diminishing returns for spam micro-transactions.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div id="toast-container"></div>
+
+<script>
+  // ── Config  
+  const API = (window.API_BASE || "http://127.0.0.1:8000");
+
+  // ── Tab switching 
+  function switchTab(name) {
+    document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.getElementById(`tab-${name}`).classList.add("active");
+    event.target.classList.add("active");
+    if (name === "ranking") fetchRanking();
+  }
+
+  // ── Toast 
+  function toast(msg, type = "info") {
+    const el = document.createElement("div");
+    el.className = `toast toast-${type}`;
+    el.textContent = msg;
+    document.getElementById("toast-container").prepend(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  // ── Helpers  
+  function fmt(n) {
+    return Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function avatarBg(username) {
+    const hues = [210, 260, 160, 340, 30, 190];
+    let h = 0;
+    for (const c of username) h = (h + c.charCodeAt(0)) % hues.length;
+    return `hsl(${hues[h]}, 60%, 40%)`;
+  }
+
+  // ── Toggle idempotency key row  
+  function toggleIdemKey() {
+    const row = document.getElementById("idem-key-row");
+    row.classList.toggle("visible", document.getElementById("use-idem-key").checked);
+  }
+
+  // ── Demo fill  
+  function fillDemo() {
+    const demos = [
+      { uid: "user_alice", uname: "Alice",  amt: 1250.00 },
+      { uid: "user_bob",   uname: "Bob",    amt: 540.50  },
+      { uid: "user_carol", uname: "Carol",  amt: 3100.00 },
+    ];
+    const d = demos[Math.floor(Math.random() * demos.length)];
+    document.getElementById("tx-userid").value   = d.uid;
+    document.getElementById("tx-username").value = d.uname;
+    document.getElementById("tx-amount").value   = d.amt;
+  }
+
+  // ── Submit transaction 
+  async function submitTransaction() {
+    const userId   = document.getElementById("tx-userid").value.trim();
+    const username = document.getElementById("tx-username").value.trim();
+    const amount   = parseFloat(document.getElementById("tx-amount").value);
+    const useIdem  = document.getElementById("use-idem-key").checked;
+    const idemKey  = document.getElementById("tx-idem").value.trim();
+
+    if (!userId || !username || isNaN(amount)) {
+      toast("Please fill in all required fields.", "error"); return;
+    }
+    if (amount <= 0) {
+      toast("Amount must be greater than zero.", "error"); return;
+    }
+
+    const btn = document.getElementById("btn-submit-tx");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Submitting…';
+
+    const body = { user_id: userId, username, amount };
+    if (useIdem && idemKey) body.idempotency_key = idemKey;
+
+    try {
+      const res = await fetch(`${API}/transaction`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      document.getElementById("tx-status").style.display = "block";
+      const badge = document.getElementById("tx-status-badge");
+
+      if (res.status === 201) {
+        badge.innerHTML = `<span class="status-badge badge-201">✓ 201 Created — new transaction recorded</span>`;
+        toast("Transaction recorded!", "success");
+      } else if (res.status === 200 && data.idempotent) {
+        badge.innerHTML = `<span class="status-badge badge-200">↩ 200 OK — duplicate detected, original returned</span>`;
+        toast("Duplicate detected — idempotent response returned.", "info");
+      } else {
+        badge.innerHTML = `<span class="status-badge badge-err">✗ ${res.status} — ${data.detail || "Error"}</span>`;
+        toast(data.detail || "Error submitting transaction.", "error");
+      }
+
+      document.getElementById("tx-response-box").textContent = JSON.stringify(data, null, 2);
+    } catch (err) {
+      toast("Network error — is the server running?", "error");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = "Submit Transaction";
+    }
+  }
+
+  // ── Simulate concurrent requests 
+  async function simulateLoad() {
+    const userId   = "stress_user_" + Math.floor(Math.random() * 100);
+    const username = "StressUser";
+    toast(`Firing 5 concurrent requests for ${userId}…`, "info");
+
+    const promises = Array.from({ length: 5 }, (_, i) =>
+      fetch(`${API}/transaction`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, username, amount: (i + 1) * 10, idempotency_key: `sim-${userId}-${i}` }),
+      }).then(r => r.json())
+    );
+
+    const results = await Promise.all(promises);
+    const created = results.filter(r => !r.idempotent).length;
+    toast(`Done! ${created}/5 new transactions created for ${userId}.`, "success");
+    document.getElementById("tx-userid").value   = userId;
+    document.getElementById("tx-username").value = username;
+  }
+
+  // ── Fetch user summary  
+  async function fetchSummary() {
+    const userId = document.getElementById("sum-userid").value.trim();
+    if (!userId) { toast("Enter a user ID first.", "error"); return; }
+
+    document.getElementById("summary-result").style.display = "none";
+    document.getElementById("summary-error").style.display  = "none";
+
+    try {
+      const res  = await fetch(`${API}/summary/${encodeURIComponent(userId)}`);
+      const data = await res.json();
+
+      if (!res.ok) {
+        document.getElementById("summary-error").style.display = "block";
+        document.getElementById("summary-error-msg").textContent = `Error ${res.status}: ${data.detail}`;
+        return;
+      }
+
+      document.getElementById("summary-username").textContent = `${data.username}  ·  ${data.user_id}`;
+      document.getElementById("sum-response-box").textContent = JSON.stringify(data, null, 2);
+
+      const grid = document.getElementById("summary-grid");
+      grid.innerHTML = `
+        <div class="stat-card"><div class="stat-label">Total Spend</div><div class="stat-value accent">₹${fmt(data.total_amount)}</div></div>
+        <div class="stat-card"><div class="stat-label">Transactions</div><div class="stat-value">${data.transaction_count}</div></div>
+        <div class="stat-card"><div class="stat-label">Avg per Tx</div><div class="stat-value">₹${fmt(data.average_amount)}</div></div>
+        <div class="stat-card"><div class="stat-label">Ranking Score</div><div class="stat-value accent">${data.ranking_score.toFixed(2)}</div></div>
+        <div class="stat-card"><div class="stat-label">First Tx</div><div class="stat-value" style="font-size:0.9rem;">${new Date(data.first_transaction_at).toLocaleDateString()}</div></div>
+        <div class="stat-card"><div class="stat-label">Last Tx</div><div class="stat-value" style="font-size:0.9rem;">${new Date(data.last_transaction_at).toLocaleDateString()}</div></div>
+      `;
+      document.getElementById("summary-result").style.display = "block";
+    } catch (err) {
+      toast("Network error — is the server running?", "error");
+    }
+  }
+
+  // ── Fetch ranking  
+  async function fetchRanking() {
+    document.getElementById("ranking-loading").style.display = "block";
+    document.getElementById("ranking-table").style.display   = "none";
+    document.getElementById("ranking-empty").style.display   = "none";
+
+    try {
+      const res  = await fetch(`${API}/ranking?limit=50`);
+      const data = await res.json();
+
+      document.getElementById("ranking-loading").style.display = "none";
+
+      if (!Array.isArray(data) || data.length === 0) {
+        document.getElementById("ranking-empty").style.display = "block";
+        return;
+      }
+
+      const maxScore = data[0].ranking_score || 1;
+      const tbody = document.getElementById("ranking-tbody");
+      tbody.innerHTML = data.map(u => {
+        const rankClass = u.rank <= 3 ? `rank-${u.rank}` : "";
+        const medal = u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : u.rank;
+        const barW  = Math.max(8, Math.round((u.ranking_score / maxScore) * 80));
+        return `
+          <tr>
+            <td class="rank-num ${rankClass}">${medal}</td>
+            <td>
+              <div class="username-cell">
+                <div class="avatar" style="background:${avatarBg(u.username)}">${u.username[0].toUpperCase()}</div>
+                <div>
+                  <div style="font-weight:600;">${u.username}</div>
+                  <div style="font-size:0.72rem; color:var(--muted);">${u.user_id}</div>
+                </div>
+              </div>
+            </td>
+            <td style="font-family:var(--mono);">₹${fmt(u.total_amount)}</td>
+            <td style="font-family:var(--mono);">${u.transaction_count}</td>
+            <td style="font-family:var(--mono);">₹${fmt(u.average_amount)}</td>
+            <td>
+              <div class="score-bar-wrap">
+                <div class="score-bar" style="width:${barW}px;"></div>
+                <span class="score-val">${u.ranking_score.toFixed(1)}</span>
+              </div>
+            </td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("ranking-table").style.display = "table";
+      document.getElementById("ranking-last-updated").textContent =
+        "Updated " + new Date().toLocaleTimeString();
+    } catch (err) {
+      document.getElementById("ranking-loading").style.display = "none";
+      toast("Could not load rankings — is the server running?", "error");
+    }
+  }
+
+  // Auto-load ranking
+  fetchRanking();
+</script>
+</body>
+</html>
